@@ -185,6 +185,31 @@ through the Python rffmpeg wrapper, or when `sshd` launches
 `/usr/lib/openssh/sshd-session` in a `streaming/jellyfin-transcode-*` worker.
 Other processes and Falco rules remain active for those pods.
 
+AMFTech pins the runtime Falco image to `0.45.1-rc1` at digest
+`sha256:2adcf249bbe4078cc1959b7c24eeb4a65d9345ce48d3d9903a8dd1d9dfccd416`.
+Talos 1.13.11 uses kernel 6.18.54, whose signal tracepoint change prevents
+Falco 0.44.1 and 0.45.0 from loading their modern eBPF probes. The upstream
+fix ([libs PR 3119](https://github.com/falcosecurity/libs/pull/3119)) is included
+in this release candidate's bundled libraries. Verify all six runtime agents
+are Ready and their syscall sources open successfully after node maintenance.
+Use a stable release containing that fix when available; rolling back to
+0.44.1 on the patched kernel does not restore detection.
+
+For an image-only runtime update, preview and upgrade the existing release
+with its retained values. Keep the image tag synchronized with
+`values-amftech.yaml` and review the rendered changes before deployment:
+
+```bash
+helm upgrade sib-k8s . -n security --reuse-values \
+  --set-string falco.image.tag=0.45.1-rc1@sha256:2adcf249bbe4078cc1959b7c24eeb4a65d9345ce48d3d9903a8dd1d9dfccd416 \
+  --dry-run=server
+```
+
+Remove `--dry-run=server` and add `--wait --timeout=10m` after reviewing the
+preview. Keep Helm output private because retained values may include
+credentials. The separate audit receiver and installed rule/plugin versions
+are managed independently of this runtime image pin.
+
 ```bash
 # Scan for vulnerabilities
 trivy fs --scanners vuln,secret,misconfig .
