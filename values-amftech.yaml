@@ -80,10 +80,25 @@ falco:
           and not (
             k8s.ns.name = streaming
             and k8s.pod.name startswith flaresolverr-
-            and container.image.repository = ghcr.io/flaresolverr/flaresolverr
+            and container.image.repository = ghcr.io/iareanthony/flaresolverr
             and proc.exepath = /app/chromedriver
             and proc.pname = python
             and user.name = flaresolverr
+          )
+        override:
+          condition: append
+    windows-xp-exceptions.yaml: |-
+      - rule: Clear Log Activities
+        condition: >
+          and not (
+            k8s.ns.name = desktop
+            and k8s.pod.name startswith windows-xp-
+            and container.name = windows-xp
+            and container.image.repository = docker.io/dockurr/windows
+            and fd.name = /var/log/websocketd.log
+            and proc.exepath = /usr/bin/bash
+            and proc.cmdline = "bash /run/entry.sh"
+            and user.name = root
           )
         override:
           condition: append
@@ -223,7 +238,8 @@ loki:
       type: filesystem
       filesystem:
         chunks_directory: /var/loki/chunks
-        rules_directory: /var/loki/rules
+        # The rules sidecar writes tenant-scoped files below /rules.
+        rules_directory: /rules
 
     limits_config:
       retention_period: 168h
@@ -256,3 +272,98 @@ loki:
 
 grafana:
   enabled: false
+
+lokiExploitationRules:
+  enabled: true
+  # Matched the 2026-11-08 06:00 EST VIB scan against CISA KEV catalog
+  # version 2026.11.06. Reconcile this list whenever either inventory changes.
+  rules: |-
+    groups:
+      - name: amftech-known-exploited-vulnerabilities
+        interval: 1m
+        rules:
+          - alert: KEVIndicatorObservedInAffectedWorkload
+            expr: |
+              sum by (namespace, pod, container) (
+                count_over_time(
+                  {collector="alloy",pod=~"(sib-k8s-falco-.*|sib-k8s-k8saudit-.*|kube-prometheus-stack-grafana-.*|windows-xp-.*|cleanuparr-.*|ak-outpost-ldap-.*|authentik-(server|worker)-.*|languard-.*|flaresolverr-.*|vib-scanner-.*|ws4channels-.*|ws4kp-.*|mermaid-live-editor-.*|speedtest-tracker-.*|crafty-.*)"}
+                    |~ "(?i)(CVE-2026-111497|CVE-2026-48710|CVE-2026-53266|CVE-2026-53362|CVE-2026-85046|CVE-2026-87491|request smuggling|heap corruption|buffer overflow|out.of.bounds|use.after.free|segmentation fault|segfault|core dumped)"
+                  [10m]
+                )
+              ) > 0
+            labels:
+              severity: critical
+              category: known-exploited-vulnerability
+            annotations:
+              summary: "Known-exploited vulnerability indicator in {{ $labels.namespace }}/{{ $labels.pod }}"
+              description: "A workload containing a current CISA KEV finding logged a CVE identifier, exploit term, or memory-corruption symptom. Review the raw log and VIB inventory immediately."
+
+          - alert: KEVStarletteRequestSmugglingIndicator
+            expr: |
+              sum by (namespace, pod, container) (
+                count_over_time(
+                  {collector="alloy",pod=~"sib-k8s-analysis-.*"}
+                    |~ "(?i)(conflicting content.length|transfer.encoding.*content.length|request smuggling|remoteprotocolerror|invalid http request)"
+                  [10m]
+                )
+              ) > 0
+            labels:
+              severity: critical
+              category: known-exploited-vulnerability
+              cve: CVE-2026-48710
+            annotations:
+              summary: "Possible Starlette request-smuggling activity"
+              description: "The SIB analyzer image contains the CISA KEV-listed Starlette finding and logged a request-framing indicator."
+
+          - alert: KEVChromiumExploitIndicator
+            expr: |
+              sum by (namespace, pod, container) (
+                count_over_time(
+                  {collector="alloy",pod=~"flaresolverr-.*"}
+                    |~ "(?i)(renderer.*crash|v8.*fatal|segmentation fault|segfault|heap corruption|illegal instruction|core dumped)"
+                  [10m]
+                )
+              ) > 0
+            labels:
+              severity: critical
+              category: known-exploited-vulnerability
+              cve: CVE-2026-85046,CVE-2026-87491
+            annotations:
+              summary: "Possible Chromium V8 exploitation in {{ $labels.pod }}"
+              description: "Flaresolverr contains two current CISA KEV-listed Chromium V8 findings and logged a browser crash or memory-corruption symptom."
+
+      - name: amftech-suspicious-log-activity
+        interval: 1m
+        rules:
+          - alert: SuspiciousFalcoRuntimeActivity
+            expr: |
+              sum by (hostname, rule, priority) (
+                count_over_time(
+                  {source="syscall",priority=~"Emergency|Alert|Critical|Error|Warning"}
+                    !~ "proc_exe=/app/chromedriver.*parent=python.*container_name=flaresolverr.*container_image_repository=ghcr.io/iareanthony/flaresolverr.*k8s_pod_name=flaresolverr-"
+                    !~ "file=/var/log/websocketd.log.*process=bash.*command=bash /run/entry.sh.*container_name=windows-xp.*container_image_repository=docker.io/dockurr/windows.*k8s_pod_name=windows-xp-"
+                  [10m]
+                )
+              ) > 0
+            labels:
+              severity: warning
+              category: runtime-security
+            annotations:
+              summary: "Falco {{ $labels.priority }} event on {{ $labels.hostname }}"
+              description: "Falco rule {{ $labels.rule }} fired after the current narrowly scoped false-positive exclusions were applied."
+
+          - alert: SuspiciousExploitStringObserved
+            expr: |
+              sum by (namespace, pod, container) (
+                count_over_time(
+                  {collector="alloy",pod!~"sib-k8s-loki-.*"}
+                    |~ "(?i)(jndi:(ldap|rmi)|/etc/passwd|reverse shell|command injection|request smuggling|xmrig|cryptominer|nc(at)? -e|curl[^|]{0,200}\\|[^|]{0,40}(ba)?sh|wget[^|]{0,200}\\|[^|]{0,40}(ba)?sh)"
+                  [10m]
+                )
+              ) > 0
+            labels:
+              severity: warning
+              category: exploit-indicator
+            annotations:
+              summary: "Exploit indicator in {{ $labels.namespace }}/{{ $labels.pod }}"
+              description: "A workload log contains a command-injection, exploit-probe, reverse-shell, or cryptominer indicator."

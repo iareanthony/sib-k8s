@@ -560,3 +560,9 @@ customRules:
     #   output: "Custom alert: %evt.type %proc.name"
     #   priority: WARNING
     #   tags: [custom]
+
+# Optional environment-specific Loki alert rules. The rule ConfigMap is loaded
+# into the single-binary ruler by the Loki chart's rules sidecar.
+lokiExploitationRules:
+  enabled: false
+  rules: ""

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add AMFTech Loki alerts for CISA KEV findings present in the VIB inventory
+  and suspicious runtime or exploitation indicators.
+- Correct the Flaresolverr ChromeDriver exception for the deployed image and
+  add a narrow Dockurr Windows startup-log exception.
+
 All notable changes to SIB-K8s are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 

@@ -185,6 +185,26 @@ through the Python rffmpeg wrapper, or when `sshd` launches
 `/usr/lib/openssh/sshd-session` in a `streaming/jellyfin-transcode-*` worker.
 Other processes and Falco rules remain active for those pods.
 
+The same values exclude two additional verified runtime false positives:
+Flaresolverr's Python parent launching `/app/chromedriver` from the pinned
+`ghcr.io/iareanthony/flaresolverr` image, and the Dockurr Windows entrypoint
+opening `/var/log/websocketd.log` during startup. Each exception is constrained
+by namespace, pod, container image, process, user, and relevant path.
+
+Loki ruler alerts under `lokiExploitationRules` cover the CISA KEV findings
+matched between catalog version `2026.11.06` and the VIB scan completed at
+2026-11-08 06:00 EST: CVE-2026-111497, CVE-2026-48710,
+CVE-2026-53266, CVE-2026-53362, CVE-2026-85046, and CVE-2026-87491. The rules
+look for explicit CVE/exploit strings, request-smuggling symptoms, Chromium
+crashes, unexpected Falco runtime detections, and common exploitation strings.
+The generic exploit-string rule excludes Loki's own pod so logged rule queries
+cannot recursively trigger the alert.
+They are detection signals rather than proof of exploitation; investigate the
+matching log and VIB asset record together. The rules sidecar stores the
+tenant-scoped rule file under `/rules/fake` for Loki's no-auth tenant.
+Reconcile the CVE and workload selectors whenever the CISA catalog or VIB
+inventory changes.
+
 AMFTech pins the runtime Falco image to `0.45.1-rc1` at digest
 `sha256:2adcf249bbe4078cc1959b7c24eeb4a65d9345ce48d3d9903a8dd1d9dfccd416`.
 Talos 1.13.11 uses kernel 6.18.54, whose signal tracepoint change prevents

@@ -1,0 +1,15 @@
+{{- if .Values.lokiExploitationRules.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "sib-k8s.fullname" . }}-loki-alerting-rules
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sib-k8s.labels" . | nindent 4 }}
+    loki_rule: "1"
+  annotations:
+    k8s-sidecar-target-directory: /rules/fake
+data:
+  amftech-security-alerts.yaml: |-
+{{ .Values.lokiExploitationRules.rules | nindent 4 }}
+{{- end }}
