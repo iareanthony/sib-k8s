@@ -192,13 +192,19 @@ opening `/var/log/websocketd.log` during startup. Each exception is constrained
 by namespace, pod, container image, process, user, and relevant path.
 
 Loki ruler alerts under `lokiExploitationRules` cover the CISA KEV findings
-matched between catalog version `2026.11.06` and the VIB scan completed at
-2026-11-08 06:00 EST: CVE-2026-111497, CVE-2026-48710,
-CVE-2026-53266, CVE-2026-53362, CVE-2026-85046, and CVE-2026-87491. The rules
+matched between catalog version `2026.12.15` and the VIB scan completed at
+2026-12-16 06:00 EST: CVE-2026-111497, CVE-2026-125350, CVE-2026-48710,
+CVE-2026-52910, CVE-2026-53266, and CVE-2026-53362. The rules
 look for explicit CVE/exploit strings, request-smuggling symptoms, Chromium
-crashes, unexpected Falco runtime detections, and common exploitation strings.
+XML/browser crashes, kernel BPF reuseport and memory-corruption symptoms,
+unexpected Falco runtime detections, and common exploitation strings. The
+kernel rule reflects VIB's `linux-libc-dev` finding in Crafty; it is a runtime
+signal and does not assert that the Talos host kernel is affected.
 The generic exploit-string rule excludes Loki's own pod so logged rule queries
 cannot recursively trigger the alert.
+It also excludes AppArmor-denied `/etc/passwd` and `/etc/nsswitch.conf` reads
+from the confined `who` utility during legitimate host logins; the exclusion
+requires the denied operation, profile, path, and process to match together.
 They are detection signals rather than proof of exploitation; investigate the
 matching log and VIB asset record together. The rules sidecar stores the
 tenant-scoped rule file under `/rules/fake` for Loki's no-auth tenant.
